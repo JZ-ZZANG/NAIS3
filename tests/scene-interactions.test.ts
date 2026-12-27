@@ -107,6 +107,37 @@ afterEach(async () => {
 })
 
 describe('scene+ card interactions', () => {
+  it('opens the picker and edits a V5 slot in place without updating library characters', async () => {
+    const scene = scenes()[0]
+    scene.useCoords = true
+    scene.slots = [{ index: 1, prompt: 'girl', negativePrompt: '', center: { x: 0.3, y: 0.5 } }]
+    useScenePlusStore.setState({ scenes: [scene], selectedSceneId: scene.id })
+    await render()
+    const numbers = [...container.querySelectorAll('button')].find(
+      (node) => node.textContent === '0.300,0.500'
+    )!
+    await click(numbers.querySelector('[data-axis="Y"]')!)
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+    expect(container.querySelector('input[aria-label="Y 좌표"]')).toBeNull()
+    await click(numbers.querySelector('[data-axis="Y"]')!)
+    const y = container.querySelector<HTMLInputElement>('input[aria-label="Y 좌표"]')!
+    expect(document.activeElement).toBe(y)
+    expect(document.querySelector('[role="dialog"] button[title="(0.300, 0.500)"]')).not.toBeNull()
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(y, '0.725')
+      y.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    })
+    await act(async () => y.blur())
+    expect(container.textContent).toContain('0.300,0.725')
+    expect(invoke).toHaveBeenCalledWith('scenePlus:scenes:update', {
+      id: scene.id,
+      patch: expect.objectContaining({
+        slots: [{ ...scene.slots[0], center: { x: 0.3, y: 0.725 } }]
+      })
+    })
+    expect(invoke.mock.calls.some(([channel]) => channel === 'chars:update')).toBe(false)
+  })
+
   it('opens the right-click menu and duplicates the scene through its own API', async () => {
     await render()
     await act(async () => {

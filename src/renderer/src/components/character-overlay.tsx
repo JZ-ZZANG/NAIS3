@@ -29,11 +29,18 @@ import {
 import { cn } from '../lib/utils'
 import { useT } from '../lib/i18n'
 import { applyClickSelection, useSelectAllShortcut } from '../lib/edit-selection'
+import { DEFAULT_POSITION_GUIDES, getPositionableCharacters } from '../lib/character-position'
 import { buildDisplayRows } from '../lib/folder-list'
 import { useCharactersStore } from '../stores/characters-store'
 import { useGenerationStore } from '../stores/generation-store'
+import { useLayoutStore } from '../stores/layout-store'
 import { toast } from '../stores/toast-store'
 import { askConfirm, askText } from '../stores/dialog-store'
+import {
+  CharacterPositionEditor,
+  CharacterPositionPanel,
+  V5CoordinateInput
+} from './character-position-editor'
 import { FolderListView } from './folder-list-view'
 import { PromptEditor } from './prompt-editor'
 import { ContextMenuItem, ContextMenuSeparator } from './ui/context-menu'
@@ -41,7 +48,7 @@ import { Button } from './ui/button'
 import { ToolbarIconButton, ToolbarIconGroup } from './ui/toolbar-icon-button'
 import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
 import { Input } from './ui/input'
-import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from './ui/popover'
 import { Switch } from './ui/switch'
 
 export function PositionPicker({
@@ -70,15 +77,110 @@ export function PositionPicker({
   )
 }
 
+export function V5PositionControl({
+  center,
+  onPick,
+  className
+}: {
+  center: { x: number; y: number }
+  onPick: (center: { x: number; y: number }) => void
+  className?: string
+}): React.JSX.Element {
+  const t = useT()
+  const [editing, setEditing] = useState<'X' | 'Y' | null>(null)
+  const [open, setOpen] = useState(false)
+  const controlRef = useRef<HTMLDivElement>(null)
+  const coordinates = `${center.x.toFixed(3)},${center.y.toFixed(3)}`
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverAnchor
+        ref={controlRef}
+        className={cn(
+          'flex h-7 w-[104px] shrink-0 items-center rounded-md font-mono text-[11px] font-medium text-muted hover:bg-surface-2 hover:text-ink focus-within:text-ink',
+          className
+        )}
+        onPointerDown={(event) => event.stopPropagation()}
+      >
+        <PopoverTrigger asChild>
+          <Button
+            size="icon"
+            variant="ghost"
+            className="size-6 shrink-0"
+            aria-label={t('ui.v5FreePositionEditor')}
+          >
+            <Crosshair size={13} />
+          </Button>
+        </PopoverTrigger>
+        {editing ? (
+          <span
+            className="flex items-center"
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setEditing(null)
+            }}
+          >
+            <V5CoordinateInput
+              axis="X"
+              initialFocus={editing === 'X'}
+              value={center.x}
+              onCommit={(x) => onPick({ ...center, x })}
+            />
+            ,
+            <V5CoordinateInput
+              axis="Y"
+              initialFocus={editing === 'Y'}
+              value={center.y}
+              onCommit={(y) => onPick({ ...center, y })}
+            />
+          </span>
+        ) : (
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            className={cn(
+              'h-full flex-1 rounded-sm text-left outline-none focus-visible:ring-1 focus-visible:ring-accent',
+              open ? 'cursor-text' : 'cursor-pointer'
+            )}
+            title={
+              open ? t('ui.valueClickToTypeAValue', coordinates) : t('ui.v5FreePositionEditor')
+            }
+            onClick={(event) => {
+              if (!open) {
+                setOpen(true)
+                return
+              }
+              const target = event.target as HTMLElement
+              setEditing(target.dataset.axis === 'Y' ? 'Y' : 'X')
+            }}
+          >
+            <span>{center.x.toFixed(3)}</span>,<span data-axis="Y">{center.y.toFixed(3)}</span>
+          </button>
+        )}
+      </PopoverAnchor>
+      <PopoverContent
+        className="w-auto"
+        onInteractOutside={(event) => {
+          if (event.target instanceof Node && controlRef.current?.contains(event.target))
+            event.preventDefault()
+        }}
+      >
+        <V5PositionPicker center={center} onPick={onPick} />
+      </PopoverContent>
+    </Popover>
+  )
+}
+
 /** V5의 연속 좌표 선택기. 기존 5×5 그리드와 같은 128×128px을 사용한다. */
-export function V5PositionPicker({
+function V5PositionPicker({
   center,
   onPick
 }: {
   center: { x: number; y: number }
   onPick: (center: { x: number; y: number }) => void
 }): React.JSX.Element {
-  const [draft, setDraft] = useState(center)
+  const [dragCenter, setDragCenter] = useState<typeof center | null>(null)
+  const draft = dragCenter ?? center
   const draggingRef = useRef(false)
 
   const positionFromPointer = (
@@ -100,24 +202,25 @@ export function V5PositionPicker({
       title={`(${draft.x.toFixed(3)}, ${draft.y.toFixed(3)})`}
       onPointerDown={(event) => {
         event.preventDefault()
+        event.currentTarget.focus()
         draggingRef.current = true
         event.currentTarget.setPointerCapture(event.pointerId)
-        setDraft(positionFromPointer(event))
+        setDragCenter(positionFromPointer(event))
       }}
       onPointerMove={(event) => {
         if (!draggingRef.current) return
-        setDraft(positionFromPointer(event))
+        setDragCenter(positionFromPointer(event))
       }}
       onPointerUp={(event) => {
         if (!draggingRef.current) return
         const next = positionFromPointer(event)
         draggingRef.current = false
-        setDraft(next)
+        setDragCenter(null)
         onPick(next)
       }}
       onPointerCancel={() => {
         draggingRef.current = false
-        setDraft(center)
+        setDragCenter(null)
       }}
     >
       {[20, 40, 60, 80].map((position) => (
@@ -171,6 +274,11 @@ export function CharacterOverlay(): React.JSX.Element {
   const move = useCharactersStore((s) => s.move)
   const useCoords = useGenerationStore((s) => s.request.useCoords)
   const model = useGenerationStore((s) => s.request.model)
+  const source = useGenerationStore((s) => s.source)
+  const reqWidth = useGenerationStore((s) => s.request.width)
+  const reqHeight = useGenerationStore((s) => s.request.height)
+  const outputWidth = source ? source.width : reqWidth
+  const outputHeight = source ? source.height : reqHeight
   const patch = useGenerationStore((s) => s.patchRequest)
   const maxCharacters = modelCapabilities(model).maxCharacters
   const tokenLimit = promptTokenLimit(model)
@@ -205,7 +313,12 @@ export function CharacterOverlay(): React.JSX.Element {
       8,
       Math.min(rect.top + rect.height / 2 - size / 2, window.innerHeight - size - 8)
     )
-    setHoverPreview({ src, top, left: rect.right + 10 })
+    const rightSpace = window.innerWidth - (rect.right + 10)
+    const left =
+      rightSpace >= size + 8
+        ? rect.right + 10
+        : Math.max(8, Math.min(rect.left - size - 10, window.innerWidth - size - 8))
+    setHoverPreview({ src, top, left })
   }
 
   const searching = search.trim().length > 0
@@ -221,6 +334,23 @@ export function CharacterOverlay(): React.JSX.Element {
   }, [folders, items, searching, search])
 
   const enabledCount = items.filter((c) => c.enabled && c.prompt.trim()).length
+  const anyEnabled = items.some((c) => c.enabled)
+  const positionableCharacters = useMemo(
+    () => getPositionableCharacters(items, model),
+    [items, model]
+  )
+  const [positionEditorOpen, setPositionEditorOpen] = useState(false)
+  const [guides, setGuides] = useState(DEFAULT_POSITION_GUIDES)
+  const multiPositionEditorEnabled = useLayoutStore((s) => s.multiPositionEditorEnabled)
+  const showPositionPanel =
+    multiPositionEditorEnabled &&
+    isV5Model(model) &&
+    useCoords &&
+    positionableCharacters.length >= 2 &&
+    !selectionMode
+  const positionCharacter = (id: number, center: { x: number; y: number }): void =>
+    updateCard(id, { center })
+
   // 화면에 보이는 순서의 카드 id들 (Shift 구간/Ctrl+A 기준)
   const visibleIds = useMemo(
     () => rows.flatMap((r) => (r.type === 'item' && !r.hidden ? [r.item.id] : [])),
@@ -339,9 +469,7 @@ export function CharacterOverlay(): React.JSX.Element {
   const renderHeader = (char: CharacterCard): React.ReactNode => {
     const v5 = isV5Model(model)
     const displayCenter = characterCenterForModel(model, char.center)
-    const coordinateText = v5
-      ? `${displayCenter.x.toFixed(3)},${displayCenter.y.toFixed(3)}`
-      : `${displayCenter.x.toFixed(1)},${displayCenter.y.toFixed(1)}`
+    const coordinateText = `${displayCenter.x.toFixed(1)},${displayCenter.y.toFixed(1)}`
 
     return (
       <div
@@ -350,8 +478,12 @@ export function CharacterOverlay(): React.JSX.Element {
       >
         <Switch
           checked={char.enabled}
+          aria-label={char.name || t('ui.character')}
           onCheckedChange={(v) => {
-            if (v && !canEnableAnotherCharacter(model, enabledCount)) return
+            if (v && !canEnableAnotherCharacter(model, enabledCount)) {
+              toast(t('ui.maxCharactersReached', maxCharacters), 'info')
+              return
+            }
             updateCard(char.id, { enabled: v }, maxCharacters)
           }}
         />
@@ -377,33 +509,29 @@ export function CharacterOverlay(): React.JSX.Element {
             <span className="text-faint">{t('ui.emptyCharacter')}</span>
           )}
         </button>
-        {useCoords && char.enabled && (
+        {useCoords && char.enabled && v5 && (
+          <V5PositionControl
+            center={displayCenter}
+            onPick={(center) => updateCard(char.id, { center })}
+          />
+        )}
+        {useCoords && char.enabled && !v5 && (
           <Popover>
             <PopoverTrigger asChild>
               <Button
                 size="sm"
                 variant="ghost"
-                className={cn(
-                  'h-7 shrink-0 justify-start gap-1 px-1.5 font-mono text-[11px]',
-                  v5 ? 'w-[104px]' : 'w-20'
-                )}
+                className="h-7 w-20 shrink-0 justify-start gap-1 px-1.5 font-mono text-[11px]"
               >
                 <Crosshair size={13} />
                 {coordinateText}
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-auto">
-              {v5 ? (
-                <V5PositionPicker
-                  center={displayCenter}
-                  onPick={(c) => updateCard(char.id, { center: c })}
-                />
-              ) : (
-                <PositionPicker
-                  center={displayCenter}
-                  onPick={(c) => updateCard(char.id, { center: c })}
-                />
-              )}
+              <PositionPicker
+                center={displayCenter}
+                onPick={(c) => updateCard(char.id, { center: c })}
+              />
             </PopoverContent>
           </Popover>
         )}
@@ -505,11 +633,11 @@ export function CharacterOverlay(): React.JSX.Element {
             {enabledCount}/{maxCharacters}
           </span>
         )}
-        {enabledCount > 0 && (
+        {anyEnabled && (
           <Button
             size="sm"
             variant="ghost"
-            className="h-6 px-2 text-[11px]"
+            className="h-6 shrink-0 px-2 text-[11px]"
             title={t('ui.disableAllActiveCharacters')}
             onClick={disableAll}
           >
@@ -657,7 +785,32 @@ export function CharacterOverlay(): React.JSX.Element {
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden no-scrollbar">
+      <div
+        className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden no-scrollbar"
+        onScroll={() => setHoverPreview(null)}
+      >
+        {showPositionPanel && (
+          <div className="mb-2">
+            <CharacterPositionPanel
+              characters={positionableCharacters}
+              width={outputWidth}
+              height={outputHeight}
+              guides={guides}
+              onPosition={positionCharacter}
+              onExpand={() => setPositionEditorOpen(true)}
+            />
+            <CharacterPositionEditor
+              open={positionEditorOpen}
+              characters={positionableCharacters}
+              width={outputWidth}
+              height={outputHeight}
+              guides={guides}
+              onGuidesChange={setGuides}
+              onPosition={positionCharacter}
+              onClose={() => setPositionEditorOpen(false)}
+            />
+          </div>
+        )}
         <FolderListView
           rows={rows}
           searching={searching}

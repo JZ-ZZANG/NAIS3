@@ -18,6 +18,12 @@ export const NOISE_SCHEDULES = [
   { value: 'polyexponential', label: 'Polyexponential' }
 ] as const
 
+export const CARD_ASPECT = {
+  portrait: '832 / 1216',
+  landscape: '1216 / 832',
+  square: '1 / 1'
+} as const
+
 export const RESOLUTIONS: readonly { label: MessageId; width: number; height: number }[] = [
   { label: 'ui.portrait8321216', width: 832, height: 1216 },
   { label: 'ui.landscape1216832', width: 1216, height: 832 },

@@ -26,7 +26,7 @@ import type { ScenePlusScene } from '@shared/types'
 import { characterCenterForModel, isV5Model } from '@shared/nai-models'
 import { useGenerationStore } from '../stores/generation-store'
 import { useScenePlusStore } from '../stores/scene-plus-store'
-import { imageUrl } from '../lib/constants'
+import { CARD_ASPECT, imageUrl } from '../lib/constants'
 import { cn } from '../lib/utils'
 import { useT } from '../lib/i18n'
 import { applyClickSelection } from '../lib/edit-selection'
@@ -37,7 +37,7 @@ import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { Switch } from './ui/switch'
 import { ResolutionPicker } from './resolution-picker'
 import { ReserveCount } from './reserve-count'
-import { CARD_ASPECT, SceneCardFrame } from './scene-card-frame'
+import { SceneCardFrame } from './scene-card-frame'
 import { SortableSceneGrid } from './sortable-scene-grid'
 import { PromptEditor } from './prompt-editor'
 import { ImageContextMenu } from './image-context-menu'
@@ -45,7 +45,7 @@ import { Lightbox } from './lightbox'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { PresetDropdown as SharedPresetDropdown } from './scene-mode'
 import { SceneCastDialog } from './scene-cast-dialog'
-import { PositionPicker, V5PositionPicker } from './character-overlay'
+import { PositionPicker, V5PositionControl } from './character-overlay'
 
 function IconButton({
   children,
@@ -89,21 +89,13 @@ function CastAssignmentDialog({
   const groups = useScenePlusStore((state) => state.groups)
   const castAssignments = useScenePlusStore((state) => state.castAssignments)
   const groupAssignments = useScenePlusStore((state) => state.groupAssignments)
-  const assignmentSlotCount = useScenePlusStore((state) => state.assignmentSlotCount)
+  const rowCount = useScenePlusStore((state) => state.assignmentSlotCount)
   const setCastSettings = useScenePlusStore((state) => state.setCastSettings)
-  const [rowCount, setRowCount] = useState(0)
-  const [values, setValues] = useState<Record<number, string>>({})
-
-  useEffect(() => {
-    if (!open) return
-    const next: Record<number, string> = {}
-    for (const [slot, castId] of Object.entries(castAssignments))
-      next[Number(slot)] = `cast:${castId}`
-    for (const [slot, groupId] of Object.entries(groupAssignments))
-      next[Number(slot)] = `group:${groupId}`
-    setValues(next)
-    setRowCount(assignmentSlotCount)
-  }, [open, castAssignments, groupAssignments, assignmentSlotCount])
+  const values: Record<number, string> = {}
+  for (const [slot, castId] of Object.entries(castAssignments))
+    values[Number(slot)] = `cast:${castId}`
+  for (const [slot, groupId] of Object.entries(groupAssignments))
+    values[Number(slot)] = `group:${groupId}`
 
   const persist = (nextValues: Record<number, string>, nextRowCount: number): void => {
     const castAssignments: Record<number, number> = {}
@@ -138,7 +130,6 @@ function CastAssignmentDialog({
                 value={values[slot] ?? ''}
                 onChange={(event) => {
                   const next = { ...values, [slot]: event.target.value }
-                  setValues(next)
                   persist(next, rowCount)
                 }}
                 className="h-9 min-w-0 flex-1 rounded-md border border-line bg-surface px-2 text-[13px]"
@@ -173,8 +164,6 @@ function CastAssignmentDialog({
                     if (current > slot) next[current - 1] = values[current] ?? ''
                   }
                   const nextCount = Math.max(0, rowCount - 1)
-                  setValues(next)
-                  setRowCount(nextCount)
                   persist(next, nextCount)
                 }}
               >
@@ -189,15 +178,7 @@ function CastAssignmentDialog({
           )}
         </div>
         <div className="flex items-center gap-2 border-t border-line px-4 py-3">
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              const nextCount = rowCount + 1
-              setRowCount(nextCount)
-              persist(values, nextCount)
-            }}
-          >
+          <Button size="sm" variant="ghost" onClick={() => persist(values, rowCount + 1)}>
             <Plus size={13} /> 캐릭터 추가
           </Button>
         </div>
@@ -217,9 +198,8 @@ function SceneSlotPosition({
 }): React.JSX.Element {
   const v5 = isV5Model(model)
   const displayCenter = characterCenterForModel(model, center ?? { x: 0.5, y: 0.5 })
-  const coordinateText = v5
-    ? `${displayCenter.x.toFixed(3)},${displayCenter.y.toFixed(3)}`
-    : `${displayCenter.x.toFixed(1)},${displayCenter.y.toFixed(1)}`
+  if (v5) return <V5PositionControl className="ml-auto" center={displayCenter} onPick={onPick} />
+  const coordinateText = `${displayCenter.x.toFixed(1)},${displayCenter.y.toFixed(1)}`
 
   return (
     <Popover>
@@ -227,21 +207,14 @@ function SceneSlotPosition({
         <Button
           size="sm"
           variant="ghost"
-          className={cn(
-            'ml-auto h-7 shrink-0 justify-start gap-1 px-1.5 font-mono text-[11px]',
-            v5 ? 'w-[104px]' : 'w-20'
-          )}
+          className="ml-auto h-7 w-20 shrink-0 justify-start gap-1 px-1.5 font-mono text-[11px]"
         >
           <Crosshair size={13} />
           {coordinateText}
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-auto">
-        {v5 ? (
-          <V5PositionPicker center={displayCenter} onPick={onPick} />
-        ) : (
-          <PositionPicker center={displayCenter} onPick={onPick} />
-        )}
+        <PositionPicker center={displayCenter} onPick={onPick} />
       </PopoverContent>
     </Popover>
   )

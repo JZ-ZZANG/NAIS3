@@ -17,6 +17,22 @@ beforeEach(() => {
 })
 
 describe('layout settings', () => {
+  it('shows the multi-character editor by default and remembers when it is disabled', async () => {
+    await useLayoutStore.getState().hydrate()
+    expect(useLayoutStore.getState().multiPositionEditorEnabled).toBe(true)
+    useLayoutStore.getState().setMultiPositionEditorEnabled(false)
+    expect(invoke).toHaveBeenCalledWith('settings:set', {
+      key: 'ui_multi_position_editor',
+      value: '0'
+    })
+    useLayoutStore.setState({ multiPositionEditorEnabled: true })
+    invoke.mockImplementation(async (_, { key }) => ({
+      value: key === 'ui_multi_position_editor' ? '0' : null
+    }))
+    await useLayoutStore.getState().hydrate()
+    expect(useLayoutStore.getState().multiPositionEditorEnabled).toBe(false)
+  })
+
   it('hydrates the opt-in quick generation controls setting', async () => {
     await useLayoutStore.getState().hydrate()
 

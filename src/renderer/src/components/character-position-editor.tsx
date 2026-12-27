@@ -224,6 +224,78 @@ export function CharacterPositionPanel({
   )
 }
 
+export function V5CoordinateInput({
+  axis,
+  initialFocus = false,
+  percentFor,
+  value,
+  onCommit
+}: {
+  axis: 'X' | 'Y'
+  initialFocus?: boolean
+  percentFor?: string
+  value: number
+  onCommit: (value: number) => void
+}): React.JSX.Element {
+  const t = useT()
+  const [text, setText] = useState<string | null>(null)
+  const cancel = useRef(false)
+  const percent = percentFor !== undefined
+  const display = percent ? positionPercent(value).slice(0, -1) : value.toFixed(3)
+  const input = text?.trim().replace(',', '.') ?? ''
+  const raw = percent ? input.replace(/%$/, '').trim() : input
+  const valid = /^(?:\d+\.?\d*|\.\d+)$/.test(raw) && Number(raw) <= (percent ? 100 : 1)
+
+  const field = (
+    <input
+      data-position-percent={percent ? '' : undefined}
+      autoFocus={initialFocus}
+      inputMode="decimal"
+      aria-label={
+        percent ? t('ui.characterPositionAxis', percentFor, axis) : t('ui.positionCoordinate', axis)
+      }
+      title={percent ? t('ui.positionPercentRange') : t('ui.positionCoordinateRange')}
+      aria-invalid={text !== null && !valid}
+      className="h-5 w-[5ch] min-w-0 rounded-sm bg-transparent text-center outline-none focus:bg-paper focus:ring-1 focus:ring-accent aria-invalid:text-danger-ink"
+      style={
+        percent
+          ? { width: `${Math.max(display.length, Math.min(text?.length ?? 0, 5))}ch` }
+          : undefined
+      }
+      value={text ?? display}
+      onPointerDown={(event) => {
+        if (event.button !== 0 || document.activeElement === event.currentTarget) return
+        event.preventDefault()
+        event.currentTarget.focus()
+      }}
+      onFocus={(event) => {
+        cancel.current = false
+        event.currentTarget.select()
+      }}
+      onChange={(event) => setText(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing) return
+        if (event.key !== 'Enter' && event.key !== 'Escape') return
+        event.preventDefault()
+        event.stopPropagation()
+        cancel.current = event.key === 'Escape'
+        event.currentTarget.blur()
+      }}
+      onBlur={() => {
+        setText(null)
+        if (cancel.current || !valid) return
+        const next = Math.round(Number(raw) * (percent ? 10 : 1000)) / 1000
+        if (next !== value) onCommit(next)
+      }}
+    />
+  )
+  return percent ? (
+    <label className="cursor-text hover:text-ink focus-within:text-ink">{field}%</label>
+  ) : (
+    field
+  )
+}
+
 interface CharacterPositionEditorProps {
   open: boolean
   characters: CharacterCard[]
@@ -250,7 +322,12 @@ export function CharacterPositionEditor({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="flex h-[calc(100vh-2rem)] w-[calc(100vw-2rem)] max-w-[1400px] flex-col gap-2 bg-surface-2 p-2 md:flex-row">
+      <DialogContent
+        onEscapeKeyDown={(event) => {
+          if (document.activeElement?.hasAttribute('data-position-percent')) event.preventDefault()
+        }}
+        className="flex h-[calc(100vh-2rem)] w-[calc(100vw-2rem)] max-w-[1400px] flex-col gap-2 bg-surface-2 p-2 md:flex-row"
+      >
         {/* 좌측: 캔버스만 — 남는 공간을 전부 쓴다 */}
         {/* 디자인 툴 작업대처럼 점 격자를 깔아 캔버스 주변 여백을 채운다 */}
         <div
@@ -351,7 +428,19 @@ export function CharacterPositionEditor({
                     {char.name || t('ui.characterValue', index + 1)}
                   </span>
                   <span className="shrink-0 font-mono text-[10.5px] text-faint">
-                    {positionPercent(char.center.x)}, {positionPercent(char.center.y)}
+                    <V5CoordinateInput
+                      axis="X"
+                      percentFor={char.name || t('ui.characterValue', index + 1)}
+                      value={char.center.x}
+                      onCommit={(x) => onPosition(char.id, { ...char.center, x })}
+                    />
+                    {', '}
+                    <V5CoordinateInput
+                      axis="Y"
+                      percentFor={char.name || t('ui.characterValue', index + 1)}
+                      value={char.center.y}
+                      onCommit={(y) => onPosition(char.id, { ...char.center, y })}
+                    />
                   </span>
                 </div>
               ))}

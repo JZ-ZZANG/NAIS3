@@ -11,8 +11,7 @@ import { arrayMove, rectSortingStrategy, SortableContext } from '@dnd-kit/sortab
 import { ImageOff } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import type { Scene } from '@shared/types'
-import { imageUrl, thumbnailFallback } from '../lib/constants'
-import { CARD_ASPECT } from './scene-card-frame'
+import { CARD_ASPECT, imageUrl, thumbnailFallback } from '../lib/constants'
 
 type GridScene = Pick<Scene, 'id' | 'name' | 'thumbnailPath'> & {
   thumbnailUrl?: string

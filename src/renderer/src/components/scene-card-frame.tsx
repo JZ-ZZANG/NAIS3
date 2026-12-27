@@ -1,6 +1,7 @@
 import { useSortable } from '@dnd-kit/sortable'
 import { MoreVertical } from 'lucide-react'
-import type { MouseEvent, ReactNode } from 'react'
+import { useState, type MouseEvent, type ReactNode } from 'react'
+import { CARD_ASPECT } from '../lib/constants'
 import { useT } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import {
@@ -11,12 +12,6 @@ import {
   ContextMenuTrigger
 } from './ui/context-menu'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
-
-export const CARD_ASPECT = {
-  portrait: '832 / 1216',
-  landscape: '1216 / 832',
-  square: '1 / 1'
-} as const
 
 export interface SceneCardAction {
   id: string
@@ -49,6 +44,7 @@ export function SceneCardFrame({
 }): React.JSX.Element {
   const sortable = useSortable({ id: `scene-${id}` })
   const transform = sortable.transform
+  const [menuOpen, setMenuOpen] = useState(false)
   const t = useT()
 
   return (
@@ -84,10 +80,11 @@ export function SceneCardFrame({
               {selected && <span className="text-[11px] leading-none">✓</span>}
             </span>
           ) : (
-            <Popover>
+            <Popover open={menuOpen} onOpenChange={setMenuOpen}>
               <PopoverTrigger asChild>
                 <button
-                  className="absolute right-1.5 top-1.5 grid size-6 place-items-center rounded-full bg-black/55 text-white opacity-0 transition hover:bg-black/70 group-hover:opacity-100"
+                  type="button"
+                  className="absolute right-1.5 top-1.5 grid size-6 place-items-center rounded-full bg-black/55 text-white opacity-0 outline-none transition hover:bg-black/70 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-white/70 data-[state=open]:opacity-100 group-hover:opacity-100"
                   aria-label={t('ui.namedMenu', name)}
                   onClick={(event) => event.stopPropagation()}
                   onPointerDown={(event) => event.stopPropagation()}
@@ -108,7 +105,10 @@ export function SceneCardFrame({
                       'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-surface-2',
                       action.danger && 'text-danger'
                     )}
-                    onClick={action.onSelect}
+                    onClick={() => {
+                      setMenuOpen(false)
+                      action.onSelect()
+                    }}
                   >
                     {action.icon}
                     {action.label}

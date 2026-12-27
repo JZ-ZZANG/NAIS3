@@ -56,6 +56,28 @@ afterEach(() => {
 })
 
 describe('scene extensions with upstream generation guards', () => {
+  it('adjusts each group member only on selected scenes in batch increments', async () => {
+    const first = { ...scene, reserves: { '': 1 }, reserveCount: 1 }
+    const other = { ...first, id: 2 }
+    useScenesStore.setState({ scenes: [first, other], selection: new Set([1]) })
+    useGenerationStore.setState({ batchCount: 3 })
+    invoke.mockResolvedValue({ total: 8 })
+
+    await useScenesStore.getState().bulkAdjustReserve(1)
+
+    const [updated, unselected] = useScenesStore.getState().scenes
+    expect(updated.reserves).toEqual({ '': 1, a: 3, b: 3 })
+    expect(updated.reserveCount).toBe(7)
+    expect(unselected).toBe(other)
+    for (const castId of ['a', 'b']) {
+      expect(invoke).toHaveBeenCalledWith('scenes:bulkAdjustReserve', {
+        ids: [1],
+        castId,
+        delta: 3
+      })
+    }
+  })
+
   it('generates every cast in the selected group with its own references and seed', async () => {
     invoke.mockResolvedValue({ ids: ['queued'] })
     await useScenesStore.getState().generateOne(1)
