@@ -15,7 +15,7 @@ import {
   verticalListSortingStrategy
 } from '@dnd-kit/sortable'
 import { ChevronDown, ChevronRight, Palette, Pencil, Plus, Trash2, X } from 'lucide-react'
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, motion, usePresenceData } from 'motion/react'
 import { memo, useRef, useState, type CSSProperties } from 'react'
 import { FOLDER_COLORS, type ListFolder } from '@shared/types'
 import { useT } from '../lib/i18n'
@@ -316,8 +316,12 @@ function ItemRow({
   disabled: boolean
   indent: boolean
   children: React.ReactNode
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const sortable = useSortable({ id, disabled })
+  // 퇴장 중인 행은 이전 props를 유지하므로 현재 접힌 행은 AnimatePresence로 전달한다.
+  const collapsedRows: ReadonlySet<string> | undefined = usePresenceData()
+  if (collapsedRows?.has(id)) return null
+
   return (
     <motion.div
       ref={sortable.setNodeRef}
@@ -449,6 +453,7 @@ function GridTileInner<T extends FolderListItem>({
 export function FolderListView<T extends FolderListItem>({
   rows,
   searching,
+  instantFolderCollapse = false,
   expandedId,
   folderActions,
   onMove,
@@ -463,6 +468,7 @@ export function FolderListView<T extends FolderListItem>({
 }: {
   rows: DisplayRow<T>[]
   searching: boolean
+  instantFolderCollapse?: boolean
   expandedId: number | null
   folderActions: FolderActions
   onMove: (activeKey: string, overKey: string) => void
@@ -490,8 +496,10 @@ export function FolderListView<T extends FolderListItem>({
     return draggingFolderId === null || r.item.folderId !== draggingFolderId
   })
   const counts = new Map<number, number>()
+  const collapsedRows = instantFolderCollapse ? new Set<string>() : undefined
   for (const r of rows) {
     if (r.type === 'item' && r.item.folderId != null) {
+      if (r.hidden) collapsedRows?.add(rowKey(r))
       counts.set(r.item.folderId, (counts.get(r.item.folderId) ?? 0) + 1)
     }
   }
@@ -530,7 +538,7 @@ export function FolderListView<T extends FolderListItem>({
           className={grid ? 'grid gap-1.5' : 'flex flex-col gap-1'}
           style={grid ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } : undefined}
         >
-          <AnimatePresence initial={false}>
+          <AnimatePresence initial={false} custom={collapsedRows}>
             {visible.map((row) =>
               row.type === 'divider' ? (
                 // 폴더/미분류 경계 — 여기 아래로 드롭하면 폴더에서 빠짐

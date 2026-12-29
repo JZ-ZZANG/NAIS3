@@ -41,6 +41,23 @@ afterEach(async () => {
   invoke.mockReset()
   vi.unstubAllGlobals()
 })
+it('immediately hides only the characters in the collapsed folder', async () => {
+  const [inside, outside] = useCharactersStore.getState().items
+  useCharactersStore.setState({
+    folders: [{ id: 1, name: 'Cast', collapsed: false, color: null }],
+    items: [{ ...inside, folderId: 1 }, outside]
+  })
+  await act(async () => root.render(h(CharacterOverlay)))
+  const folder = [...container.querySelectorAll('button')].find((button) =>
+    button.textContent.startsWith('Cast')
+  )!
+  expect(container.querySelectorAll('[data-char-card]')).toHaveLength(2)
+  await act(async () => folder.click())
+  const remaining = container.querySelectorAll('[data-char-card]')
+  expect(remaining).toHaveLength(1)
+  expect(remaining[0].textContent).toContain(outside.name)
+})
+
 it('preserves saved center coordinates when the sidebar mounts', async () => {
   await act(async () => root.render(h(CharacterOverlay)))
   expect(useCharactersStore.getState().items.map((c) => c.center)).toEqual([

@@ -814,6 +814,7 @@ export function CharacterOverlay(): React.JSX.Element {
         <FolderListView
           rows={rows}
           searching={searching}
+          instantFolderCollapse
           expandedId={selectionMode ? null : expandedId}
           // 헤더가 item 밖 상태(좌표 토글/편집 선택)에 의존 — 바뀌면 카드 리렌더
           renderKey={`${model}:${useCoords}:${selectionMode ?? ''}:${Array.from(selected).join(',')}`}
